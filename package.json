@@ -1,0 +1,42 @@
+{
+  "name": "subgraft",
+  "version": "0.3.1",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "presets": "node src/scripts/generate-presets.mjs",
+    "dev": "node --env-file-if-exists=.env src/scripts/dev.mjs",
+    "build": "vite build",
+    "start": "node --env-file-if-exists=.env src/server/server.mjs",
+    "start:backend": "node --env-file-if-exists=.env src/server/api-server.mjs",
+    "stage:deploy": "node src/scripts/stage-deploy-targets.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "dependencies": {
+    "postgres": "3.4.8",
+    "yaml": "2.8.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "qrcode-generator": "^1.4.4",
+    "tailwindcss": "^4.3.5",
+    "vite": "^6.4.6",
+    "vue": "3.5.25"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SUBGRAFT_STORAGE_KEY": {
+        "description": "加密存储订阅源与发布配置的密钥（支持 32 字节 Base64、64 位 Hex，或任意不少于 32 位的随机字符串；可用 `openssl rand -base64 32` 生成）。"
+      },
+      "SUBGRAFT_PUBLIC": {
+        "description": "是否启用公开实例限流模式（自用填 `0`，公开部署填 `1`）。"
+      }
+    }
+  }
+}
