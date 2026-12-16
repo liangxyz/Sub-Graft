@@ -27,6 +27,7 @@ import {
   supportsRemoteSubscriptions,
   uid,
 } from "../../shared/model.js";
+import { clashNodeNameMode } from "../../shared/model/clash-node-names.js";
 import { newConfigFragment } from "../../utils/format-label.js";
 import { setPath, uniqueLabel } from "../../utils/object-path.js";
 import { newXrayProxyNode } from "../../utils/xray-node.js";
@@ -1340,11 +1341,28 @@ export function createConfigMutations({
     }
     const isDefaultTrueBool =
       field === "enabled" || field === "healthCheckEnable" || field === "healthCheckLazy";
-    const shouldOmit = isDefaultTrueBool
-      ? value !== false
-      : value === "" || value === null || value === undefined;
+    const clash = state.project.client === "clash";
+    const isNamingMode = clash && field === "nodeNameMode";
+    const shouldOmit = isNamingMode
+      ? value !== "all" && value !== "duplicates"
+      : isDefaultTrueBool
+        ? value !== false
+        : value === "" || value === null || value === undefined;
     const map = (cfg.value.remoteProviders ??= {});
     const entry = (map[subId] ??= {});
+    const perProviderOnly = cfg.value.autoSubscriptionPrefix === undefined;
+    if (isNamingMode && shouldOmit && perProviderOnly) {
+      delete entry.overridePrefix;
+      delete entry.overrideSuffix;
+      delete entry.nodeNamePrefixSource;
+    }
+    if (clash && (field === "overridePrefix" || field === "overrideSuffix")) {
+      if (perProviderOnly && entry.nodeNameMode === undefined && clashNodeNameMode(entry) === "all") {
+        if (!entry.overridePrefix && entry.overrideSuffix) entry.nodeNamePrefixSource = "none";
+        entry.nodeNameMode = "all";
+      }
+      if (field === "overridePrefix") delete entry.nodeNamePrefixSource;
+    }
     if (shouldOmit) {
       delete entry[field];
       if (!Object.keys(entry).length) delete map[subId];
