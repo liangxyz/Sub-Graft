@@ -343,6 +343,7 @@ export function createPublicationController({
     });
     const { nodes: _ignoredNodes, ...restConfig } = rawClient;
     const config = clone(restConfig);
+    if (client === "clash") config.autoSubscriptionPrefix ??= true;
     config.nodes = clone(filteredNodes);
     config.nodeWarnings = [];
     return { client, config, sources };

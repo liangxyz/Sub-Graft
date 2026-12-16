@@ -5,6 +5,7 @@ import { useI18n } from "@/composables/use-i18n.js";
 import { SUBSCRIPTION_ALL_ID, isEntryEnabled } from "@/shared/model.js";
 import { clashNodeNameMode } from "@/shared/model/clash-node-names.js";
 import {
+  fullConfigSections,
   groupIncludedSubscriptions,
   iniRemoteSubscriptions,
   clashSubscriptions,
@@ -27,6 +28,11 @@ const client = computed(() => store.state.project.client);
 const c = computed(() => store.cfg.value);
 const subscriptions = computed(() => store.state.project.subscriptions || []);
 const isInlineMode = computed(() => Boolean(c.value?.inlineNodes));
+const hasProviderOverride = computed(() =>
+  Object.entries(c.value?.sectionOverrides || {}).some(
+    ([section, text]) => (section === "groups" || fullConfigSections.has(section)) && text?.trim(),
+  ),
+);
 
 const nodeNameOptions = computed(() => [
   ["all", t("开启", "On")],
@@ -220,9 +226,18 @@ function setOpt(subId, field, value, { typing = false } = {}) {
       </UiButton>
     </div>
 
+    <p
+      v-if="client === 'clash' && !isInlineMode && hasProviderOverride"
+      class="rounded-lg border border-warning/35 bg-warning-soft px-3.5 py-2.5 text-xs leading-relaxed text-ink"
+    >
+      {{ t('当前使用手动编辑的 YAML。请在对应的策略组或完整配置中编辑 override.additional-prefix，保存后点击「更新配置」。', 'Custom YAML is active. Edit override.additional-prefix in the Groups or Full Config YAML, save, then click Update Config.') }}
+    </p>
     <UiToggleRow
-      v-if="client === 'clash'"
+      v-else-if="client === 'clash'"
       :label="t('自动添加订阅名前缀', 'Prefix Node Names with Subscription Names')"
+      :help="isInlineMode
+        ? t('此开关仅用于远程订阅链接。内嵌节点请在各订阅的「节点覆写」中选择「开启」。', 'This switch applies to remote links. For inline nodes, select On under Node Overrides for each subscription.')
+        : t('在「订阅发布」点击「更新配置」，再到客户端刷新完整配置。', 'Click Update Config on the Publish page, then refresh the full profile in your client.')"
       :model-value="c.autoSubscriptionPrefix !== false"
       @update:model-value="c.autoSubscriptionPrefix = $event; store.save({ markCustom: true })"
     />
@@ -470,7 +485,7 @@ function setOpt(subId, field, value, { typing = false } = {}) {
                     :label="t('节点名前缀 · additional-prefix', 'Node Name Prefix')"
                     :model-value="row.item.opt.overridePrefix || ''"
                     :placeholder="row.item.opt.nodeNamePrefixSource === 'none'
-                      ? t('仅使用后缀', 'Suffix only')
+                      ? t('已在 YAML 中关闭自动前缀', 'Automatic prefix disabled in YAML')
                       : isInlineMode || c.autoSubscriptionPrefix !== false
                         ? t('默认使用 [订阅名称]', 'Defaults to [subscription name]')
                         : t('可选前缀', 'Optional prefix')"
@@ -484,6 +499,14 @@ function setOpt(subId, field, value, { typing = false } = {}) {
                     @update:model-value="setOpt(row.item.sub.id, 'overrideSuffix', $event, { typing: true })"
                     @commit="store.endEditGroup()"
                   />
+                  <UiButton
+                    v-if="!isInlineMode && !hasProviderOverride && c.autoSubscriptionPrefix !== false && row.item.opt.nodeNamePrefixSource === 'none' && !String(row.item.opt.overridePrefix || '').trim()"
+                    size="xs"
+                    class="justify-self-start"
+                    @click="setOpt(row.item.sub.id, 'nodeNamePrefixSource', '')"
+                  >
+                    {{ t('恢复自动前缀', 'Restore automatic prefix') }}
+                  </UiButton>
                 </div>
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <UiField
