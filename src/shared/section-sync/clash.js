@@ -39,16 +39,14 @@ function triBoolStr(v) {
 // Only a scalar carried through unchanged from an automatic preview is automatic.
 // Literal imports and explicit edits are fixed, even when they spell "[subscription]".
 export function prepareClashProviderSync(c, subscriptions, baseline, text) {
-  const remote = clashSubscriptions(subscriptions, c.groups, c.remoteProviders);
+  const remote = clashSubscriptions(subscriptions, c.groups, c.remoteProviders, c.autoSubscriptionPrefix);
   const auto = new Set();
   let prefixEdited = false;
   let previous, edited;
   for (const { id, tag, provider } of remote) {
     if (typeof baseline !== "string" || !baseline) break;
     const opt = c.remoteProviders?.[id];
-    if (
-      opt?.nodeNameMode !== "all" || String(opt.overridePrefix ?? "").trim() || opt.nodeNamePrefixSource === "none"
-    ) continue;
+    if (!provider.override?.["additional-prefix"] || String(opt?.overridePrefix ?? "").trim()) continue;
     previous ??= YAML.parseDocument(baseline);
     edited ??= YAML.parseDocument(text);
     const path = ["proxy-providers", tag, "override", "additional-prefix"];
@@ -152,7 +150,18 @@ function syncClashRemoteProviders(parsedProviders, { remote, auto }, c) {
       if (auto.has(tag)) delete parsedOpt.overridePrefix;
       const ov = providersObj[tag]?.override;
       const hasAffixes = ov && (Object.hasOwn(ov, "additional-prefix") || Object.hasOwn(ov, "additional-suffix"));
-      if (!hasAffixes && clashNodeNameMode(next[id]) === "duplicates") {
+      if (c.autoSubscriptionPrefix !== undefined) {
+        // Remote YAML controls affixes, while the inline naming mode stays on the subscription.
+        if (next[id]?.nodeNameMode) parsedOpt.nodeNameMode = next[id].nodeNameMode;
+        else delete parsedOpt.nodeNameMode;
+        if (!ov?.["additional-prefix"]) {
+          if (c.autoSubscriptionPrefix || next[id]?.nodeNamePrefixSource === "none") {
+            parsedOpt.nodeNamePrefixSource = "none";
+          } else {
+            delete parsedOpt.nodeNamePrefixSource;
+          }
+        }
+      } else if (!hasAffixes && clashNodeNameMode(next[id]) === "duplicates") {
         // A dormant inline-only setting has no representation in a remote provider.
         for (const key of ["nodeNameMode", "overridePrefix", "overrideSuffix", "nodeNamePrefixSource"]) {
           if (Object.hasOwn(next[id], key)) parsedOpt[key] = next[id][key];

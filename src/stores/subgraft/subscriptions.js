@@ -10,7 +10,6 @@ import {
   uid,
   usesRemoteSubscriptions,
 } from "../../shared/model.js";
-import { clashNodeNameMode } from "../../shared/model/clash-node-names.js";
 import { formatNodeFile, mergeNodes, parseNodes } from "../../shared/compiler.js";
 import { resolveApiBase } from "../../utils/api.js";
 import { download } from "../../utils/backup.js";
@@ -756,7 +755,7 @@ export function createSubscriptionController({
       Object.hasOwn(config.remoteProviders, subId) ? config.remoteProviders[subId] : undefined;
     const inlineList = !hasIndex
       ? mergedInlineNodes(client)
-      : configured?.enabled !== false && clashNodeNameMode(configured) !== "off"
+      : configured?.enabled !== false && ["all", "duplicates"].includes(configured?.nodeNameMode)
         ? mergedInlineNodes(client).filter((node) => nodeSubscriptionIds(node).includes(subId))
         : subscriptionNodes(subscription, client) || [];
     return formatNodeFile(client, config, subs, {

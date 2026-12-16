@@ -1,6 +1,6 @@
 import YAML from "yaml";
 import { getLocale, tx } from "../i18n.js";
-import { clashNodeNameAffixes, clashNodeNameMode } from "../model/clash-node-names.js";
+import { clashRemoteAffixes } from "../model/clash-node-names.js";
 import {
   CLASH_DNS_POLICY_FIELDS,
   lines,
@@ -53,7 +53,7 @@ function parseClashProviderHeaders(opt) {
   return Object.keys(header).length ? header : null;
 }
 
-export function clashSubscriptions(remoteSubscriptions, groups = [], remoteProviders = {}) {
+export function clashSubscriptions(remoteSubscriptions, groups = [], remoteProviders = {}, autoSubscriptionPrefix) {
   const used = new Set([
     "default", "GLOBAL", "__proto__", "prototype", "constructor",
     ...groups.map(({ name }) => name),
@@ -97,9 +97,7 @@ export function clashSubscriptions(remoteSubscriptions, groups = [], remoteProvi
               : {}),
           };
 
-    const { prefix, suffix } = clashNodeNameMode(opt) === "all"
-      ? clashNodeNameAffixes(opt, name, id)
-      : {};
+    const { prefix, suffix } = clashRemoteAffixes(opt, name, id, autoSubscriptionPrefix);
     const override = {
       ...(prefix ? { "additional-prefix": prefix } : {}),
       ...(suffix ? { "additional-suffix": suffix } : {}),
@@ -898,6 +896,7 @@ export function clashConfig(
     remote,
     rawConfig?.groups || c.groups,
     c.remoteProviders,
+    c.autoSubscriptionPrefix,
   );
   const remoteSubscriptions = allRemoteSubscriptions.filter((item) => item.enabled);
   const disabledProviders = allRemoteSubscriptions.filter((item) => !item.enabled);

@@ -1133,6 +1133,8 @@ export function defaultRoutingPreset(client) {
 }
 
 export function newProject() {
+  const clients = Object.fromEntries(Object.keys(CLIENTS).map((id) => [id, defaultClient(id)]));
+  clients.clash.autoSubscriptionPrefix = true;
   return {
     schemaVersion: 1,
     name: "SubGraft",
@@ -1142,9 +1144,7 @@ export function newProject() {
         inboundEntries: ["socks", "http", "tun", "dns"],
       },
     },
-    clients: Object.fromEntries(
-      Object.keys(CLIENTS).map((id) => [id, defaultClient(id)]),
-    ),
+    clients,
     subscriptions: [],
     backend: "",
     publicationScope: uid(),
@@ -1172,6 +1172,7 @@ export function applyTemplate(project, id, presetConfig = null) {
   c.nodeWarnings = old.nodeWarnings;
   if (supportsRemoteSubscriptions(key)) {
     if (old?.inlineNodes === true) c.inlineNodes = true;
+    if (key === "clash") c.autoSubscriptionPrefix = old?.autoSubscriptionPrefix !== false;
     if (old?.remoteProviders && Object.keys(old.remoteProviders).length) {
       c.remoteProviders = clone(old.remoteProviders);
     }

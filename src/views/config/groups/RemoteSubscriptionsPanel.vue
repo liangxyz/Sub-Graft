@@ -60,7 +60,7 @@ const providerTagMap = computed(() => {
       url: String(s.url).replaceAll(",", "%2C"),
     }));
   if (client.value === "clash") {
-    const built = clashSubscriptions(subs, c.value.groups || [], c.value.remoteProviders);
+    const built = clashSubscriptions(subs, c.value.groups || [], c.value.remoteProviders, c.value.autoSubscriptionPrefix);
     return new Map(built.map((item) => [item.id, item.tag]));
   }
   const { remoteProxies } = iniRemoteSubscriptions(
@@ -163,7 +163,7 @@ const providerCards = computed(() =>
     return {
       sub,
       opt,
-      nameMode: client.value === "clash" ? clashNodeNameMode(opt) : "off",
+      nameMode: opt.nodeNameMode || "off",
       hasUrl,
       tag,
       groups,
@@ -219,6 +219,13 @@ function setOpt(subId, field, value, { typing = false } = {}) {
         {{ t('切换为远程订阅链接', 'Switch to Remote Links') }}
       </UiButton>
     </div>
+
+    <UiToggleRow
+      v-if="client === 'clash'"
+      :label="t('自动添加订阅名前缀', 'Prefix Node Names with Subscription Names')"
+      :model-value="c.autoSubscriptionPrefix !== false"
+      @update:model-value="c.autoSubscriptionPrefix = $event; store.save({ markCustom: true })"
+    />
 
     <!-- Bound subscription provider cards -->
     <UiEntryList :aria-label="t('远程代理列表', 'Remote providers')" class="flex flex-col gap-2">
@@ -445,24 +452,18 @@ function setOpt(subId, field, value, { typing = false } = {}) {
 
               <div class="space-y-2.5 border-t border-line-subtle pt-2.5">
                 <div class="text-xs font-semibold text-muted">{{ t('节点覆写 · override', 'Node Overrides') }}</div>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="min-w-0">
-                    <div class="text-sm font-medium text-ink-strong">{{ t('节点名前后缀', 'Name Prefix & Suffix') }}</div>
-                    <p v-if="!isInlineMode && row.item.nameMode === 'duplicates'" class="mt-1 text-xs text-warning">
-                      {{ t('「重复节点」已暂停，切回「内嵌节点」后恢复。', 'Duplicates is paused until you switch back to Inline Nodes.') }}
-                    </p>
-                  </div>
+                <div v-if="isInlineMode" class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-sm font-medium text-ink-strong">{{ t('节点名前后缀', 'Name Prefix & Suffix') }}</div>
                   <UiSegmented
                     :label="t('节点名前后缀', 'Name Prefix & Suffix')"
                     :model-value="row.item.nameMode"
                     :options="nodeNameOptions"
-                    :disabled-values="isInlineMode ? [] : ['duplicates']"
                     compact
                     @update:model-value="setOpt(row.item.sub.id, 'nodeNameMode', $event)"
                   />
                 </div>
                 <div
-                  v-if="row.item.nameMode === 'all' || (isInlineMode && row.item.nameMode === 'duplicates')"
+                  v-if="!isInlineMode || row.item.nameMode !== 'off'"
                   class="grid grid-cols-1 gap-3 sm:grid-cols-2"
                 >
                   <UiField
@@ -470,7 +471,9 @@ function setOpt(subId, field, value, { typing = false } = {}) {
                     :model-value="row.item.opt.overridePrefix || ''"
                     :placeholder="row.item.opt.nodeNamePrefixSource === 'none'
                       ? t('仅使用后缀', 'Suffix only')
-                      : t('留空使用 [订阅名]', 'Leave blank for [subscription name]')"
+                      : isInlineMode || c.autoSubscriptionPrefix !== false
+                        ? t('默认使用 [订阅名称]', 'Defaults to [subscription name]')
+                        : t('可选前缀', 'Optional prefix')"
                     @update:model-value="setOpt(row.item.sub.id, 'overridePrefix', $event, { typing: true })"
                     @commit="store.endEditGroup()"
                   />

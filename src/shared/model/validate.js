@@ -190,7 +190,8 @@ export function validateProject(p) {
     delete saved.dnsTab;
     delete saved.mitmTab;
     delete saved.nodeOrder;
-    delete saved.autoSubscriptionPrefix;
+    if (id === "clash") saved.autoSubscriptionPrefix = saved.autoSubscriptionPrefix !== false;
+    else delete saved.autoSubscriptionPrefix;
     if (isSingboxClient(id)) delete saved.inbound;
     if (supportsRemoteSubscriptions(id) && saved.inlineNodes === true) {
       saved.inlineNodes = true;
@@ -230,21 +231,10 @@ export function validateProject(p) {
           }
         }
         if (id === "clash") {
-          if (entry.nodeNameMode === "off") {
+          if (entry.nodeNameMode !== "all" && entry.nodeNameMode !== "duplicates") {
             delete entry.nodeNameMode;
-            delete entry.overridePrefix;
-            delete entry.overrideSuffix;
-            delete entry.nodeNamePrefixSource;
-          } else if (entry.nodeNameMode !== "all" && entry.nodeNameMode !== "duplicates") {
-            delete entry.nodeNameMode;
-            const prefix = String(entry.overridePrefix || "").trim();
-            const suffix = String(entry.overrideSuffix || "").trim();
-            if (prefix || suffix) {
-              entry.nodeNameMode = "all";
-              if (!prefix) entry.nodeNamePrefixSource = "none";
-            }
           }
-          if (!entry.nodeNameMode || entry.nodeNamePrefixSource !== "none") delete entry.nodeNamePrefixSource;
+          if (entry.nodeNamePrefixSource !== "none") delete entry.nodeNamePrefixSource;
         }
         if (Object.keys(entry).length) cleanProviders[subId] = entry;
       }

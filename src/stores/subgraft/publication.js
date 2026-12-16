@@ -841,6 +841,7 @@ export function createPublicationController({
     if (draft.config && typeof draft.config === "object") {
       delete draft.config.dnsTab;
       delete draft.config.mitmTab;
+      if (draft.client === "clash") draft.config.autoSubscriptionPrefix ??= true;
       if (Object.hasOwn(BUILTIN_TEMPLATE_NAMES, draft.config.templateId)) {
         draft.config.templateName = BUILTIN_TEMPLATE_NAMES[draft.config.templateId];
       }

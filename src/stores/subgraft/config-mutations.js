@@ -1350,13 +1350,14 @@ export function createConfigMutations({
         : value === "" || value === null || value === undefined;
     const map = (cfg.value.remoteProviders ??= {});
     const entry = (map[subId] ??= {});
-    if (isNamingMode && shouldOmit) {
+    const perProviderOnly = cfg.value.autoSubscriptionPrefix === undefined;
+    if (isNamingMode && shouldOmit && perProviderOnly) {
       delete entry.overridePrefix;
       delete entry.overrideSuffix;
       delete entry.nodeNamePrefixSource;
     }
     if (clash && (field === "overridePrefix" || field === "overrideSuffix")) {
-      if (entry.nodeNameMode === undefined && clashNodeNameMode(entry) === "all") {
+      if (perProviderOnly && entry.nodeNameMode === undefined && clashNodeNameMode(entry) === "all") {
         if (!entry.overridePrefix && entry.overrideSuffix) entry.nodeNamePrefixSource = "none";
         entry.nodeNameMode = "all";
       }

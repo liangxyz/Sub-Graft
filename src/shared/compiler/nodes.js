@@ -1,6 +1,6 @@
 import YAML from "yaml";
 import { getLocale, tx } from "../i18n.js";
-import { clashNodeNameAffixes, clashNodeNameMode } from "../model/clash-node-names.js";
+import { clashNodeNameAffixes } from "../model/clash-node-names.js";
 import {
   CLIENTS,
   SUBSCRIPTION_MANUAL_ID,
@@ -209,7 +209,7 @@ export function mergeNodes(client, entries, reserved = [], { remoteProviders } =
       const original = node.tag || node.name;
       const id = enabledSources.get(node);
       const option = id === undefined ? undefined : providerOption(id);
-      const mode = clashNodeNameMode(option);
+      const mode = option?.nodeNameMode;
       let preferred = original;
       if (mode === "all" || (mode === "duplicates" && subscriptionCounts.get(original) > 1)) {
         const { prefix, suffix } = clashNodeNameAffixes(option, sourceNames.get(id), id);
@@ -293,6 +293,7 @@ export function formatNodeFile(
         allSubs,
         config?.groups || [],
         config?.remoteProviders,
+        config?.autoSubscriptionPrefix,
       );
       const providers = hasIndex
         ? allProviders.filter((entry) => entry.id === targetId)
