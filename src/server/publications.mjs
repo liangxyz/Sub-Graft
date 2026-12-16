@@ -560,6 +560,7 @@ export function createPublications(options, compileRequest) {
     const targetClient = Object.hasOwn(CLIENTS, data?.client) ? data.client : null;
     const access = hasManagement ? await authorizeManagement(db, management, ip, { targetClient }) : null;
     const input = validate(data, { keepNodes: true });
+    if (input.client === 'clash' && !input.config.inlineNodes) input.config.autoSubscriptionPrefix ??= true;
     const now = Date.now();
     const workspace = access?.workspace;
     const selected = access?.rows.find(({ client }) => client === input.client);
