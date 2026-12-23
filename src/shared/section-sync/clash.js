@@ -2,7 +2,7 @@ import YAML from "yaml";
 import { tx } from "../i18n.js";
 import { clashNodeNameMode } from "../model/clash-node-names.js";
 import {
-  CLASH_DNS_POLICY_FIELDS, CLASH_LISTENER_TYPES, SUBSCRIPTION_ALL_ID, SUBSCRIPTION_MANUAL_ID,
+  CLASH_DEFAULT_PROVIDER_PROXY, CLASH_DNS_POLICY_FIELDS, CLASH_LISTENER_TYPES, SUBSCRIPTION_ALL_ID, SUBSCRIPTION_MANUAL_ID,
   clashDnsPolicyServers, clashRuleSetTags, extractUrlExtension, fileTag, isEntryEnabled, mapClashRuleSetTags, ruleSourceState,
   uid, newClashListener, newRule, lines, splitLines, ruleTypesFor, withoutRemoteNodes,
 } from "../model.js";
@@ -68,7 +68,8 @@ function parseClashRemoteProviderEntry(raw) {
   const interval = parseDurationSeconds(raw.interval);
   if (interval !== undefined && interval !== 3600) opt.interval = interval;
   if (raw.path) opt.path = String(raw.path).trim();
-  if (raw.proxy) opt.proxy = String(raw.proxy).trim();
+  const proxy = String(raw.proxy || "").trim();
+  if (proxy && proxy !== CLASH_DEFAULT_PROVIDER_PROXY) opt.proxy = proxy;
   const sizeLimit = intVal(raw["size-limit"], "");
   if (sizeLimit !== "") opt.sizeLimit = sizeLimit;
   if (raw.filter) opt.filter = String(raw.filter).trim();
