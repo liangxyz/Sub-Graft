@@ -2,6 +2,7 @@ import YAML from "yaml";
 import { getLocale, tx } from "../i18n.js";
 import { clashRemoteAffixes } from "../model/clash-node-names.js";
 import {
+  CLASH_DEFAULT_PROVIDER_PROXY,
   CLASH_DNS_POLICY_FIELDS,
   clashDnsPolicyServers,
   clashRuleSetTags,
@@ -76,7 +77,7 @@ export function clashSubscriptions(remoteSubscriptions, groups = [], remoteProvi
     const enabled = opt.enabled !== false;
     const interval = parseDurationSeconds(opt.interval) ?? DEFAULT_PROVIDER_INTERVAL;
     const path = String(opt.path || "").trim();
-    const proxy = String(opt.proxy || "").trim();
+    const proxy = String(opt.proxy || "").trim() || CLASH_DEFAULT_PROVIDER_PROXY;
     const sizeLimit = optInt(opt.sizeLimit);
     const filter = String(opt.filter || "").trim();
     const excludeFilter = String(opt.excludeFilter || "").trim();
@@ -128,7 +129,7 @@ export function clashSubscriptions(remoteSubscriptions, groups = [], remoteProvi
       url,
       ...(path ? { path } : {}),
       interval,
-      ...(proxy ? { proxy } : {}),
+      proxy,
       ...(sizeLimit !== undefined ? { "size-limit": sizeLimit } : {}),
       ...(filter ? { filter } : {}),
       ...(excludeFilter ? { "exclude-filter": excludeFilter } : {}),
