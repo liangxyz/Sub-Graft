@@ -3,7 +3,7 @@ import { generalOwner, sharesGeneral } from "../compiler/ios-general.js";
 import { clearSharedGeneral, saveSharedGeneral, saveSharedHost } from "./ios-general.js";
 import YAML from "yaml";
 import { getLocale } from "../i18n.js";
-import { excludesSubscriptionNodes, isEntryEnabled, isSingboxClient, isSingboxLx, usesRemoteSubscriptions } from "../model.js";
+import { CLASH_DEFAULT_PROVIDER_PROXY, excludesSubscriptionNodes, isEntryEnabled, isSingboxClient, isSingboxLx, usesRemoteSubscriptions } from "../model.js";
 import {
   configSectionHasKey,
   isObjectConfig,
@@ -251,6 +251,14 @@ function normalizeSectionForCompare(client, sec, value) {
     }
     return value;
   }
+  if (client === "clash" && sec === "groups" && value["proxy-providers"]) {
+    // Older exports omitted the default fetch proxy. Compare without changing the original YAML.
+    const providers = Object.entries(value["proxy-providers"]).map(([name, provider]) => [
+      name,
+      provider?.type === "http" ? { proxy: CLASH_DEFAULT_PROVIDER_PROXY, ...provider } : provider,
+    ]);
+    return { ...value, "proxy-providers": Object.fromEntries(providers) };
+  }
   if (client === "clash" && sec === "rules" && Array.isArray(value.rules)) {
     return {
       ...value,
@@ -429,17 +437,13 @@ export function syncSectionToConfig(
         const expected = isObjectConfig(client)
           ? extracted.config || {}
           : parseIni(extracted.text || "");
-        if (sec === "groups" && (extraNodeNames.size || omittedGroupNames.size)) {
-          secExact = canonicalEqual(
-            normalizeGroupsForCompare(client, expected, extraNodeNames, omittedGroupNames),
-            normalizeGroupsForCompare(client, parsedSlice, extraNodeNames, omittedGroupNames),
-          );
-        } else {
-          secExact = canonicalEqual(
-            normalizeSectionForCompare(client, sec, expected),
-            normalizeSectionForCompare(client, sec, parsedSlice),
-          );
-        }
+        const forCompare = (slice) => {
+          if (sec === "groups" && (extraNodeNames.size || omittedGroupNames.size)) {
+            slice = normalizeGroupsForCompare(client, slice, extraNodeNames, omittedGroupNames);
+          }
+          return normalizeSectionForCompare(client, sec, slice);
+        };
+        secExact = canonicalEqual(forCompare(expected), forCompare(parsedSlice));
       }
       if (secExact) {
         if (next.sectionOverrides) delete next.sectionOverrides[sec];

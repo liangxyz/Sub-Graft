@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { useSubGraft } from "@/stores";
 import { useI18n } from "@/composables/use-i18n.js";
-import { SUBSCRIPTION_ALL_ID, isEntryEnabled } from "@/shared/model.js";
+import { CLASH_DEFAULT_PROVIDER_PROXY, SUBSCRIPTION_ALL_ID, isEntryEnabled } from "@/shared/model.js";
 import { clashNodeNameMode } from "@/shared/model/clash-node-names.js";
 import {
   fullConfigSections,
@@ -53,8 +53,8 @@ const overrideTriStateOptions = computed(() => [
 ]);
 
 const clashProxyOptions = computed(() => [
-  "DIRECT",
-  ...store.policies({ excludeReject: true }).filter((p) => p !== "DIRECT"),
+  CLASH_DEFAULT_PROVIDER_PROXY,
+  ...store.policies({ excludeReject: true }).filter((p) => p !== CLASH_DEFAULT_PROVIDER_PROXY),
 ]);
 
 const providerTagMap = computed(() => {
@@ -346,11 +346,10 @@ function setOpt(subId, field, value, { typing = false } = {}) {
               />
               <UiField
                 :label="t('拉取代理 · proxy', 'Fetch Proxy')"
-                :model-value="row.item.opt.proxy || ''"
+                :model-value="String(row.item.opt.proxy || '').trim()"
                 :options="clashProxyOptions"
+                :omit-value="CLASH_DEFAULT_PROVIDER_PROXY"
                 dropdown
-                clearable
-                :placeholder="t('默认直连', 'Direct by default')"
                 @update:model-value="setOpt(row.item.sub.id, 'proxy', $event)"
               />
               <UiField
