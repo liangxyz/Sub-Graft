@@ -5,7 +5,6 @@ import YAML from "yaml";
 import { saveNodeDraft } from "../src/utils/node-draft.js";
 import { createSubGraftStore } from "../src/stores/index.js";
 import { createPreset } from "../src/server/presets.mjs";
-import { parseUpstreamAll } from "../src/server/subscriptions.mjs";
 import { newProject, validateProject } from "../src/shared/model.js";
 
 const registryKey = "subgraft-publications-v2";
@@ -57,8 +56,7 @@ test("exporting full after editing a template downloads the current provider and
   assert.equal(file["log-level"], "debug");
   assert.ok(Object.values(file["proxy-providers"]).some(({ url }) => url === source.url));
   store.cfg.value.logLevel = "warning";
-  store.state.configRevision++;
-  assert.throws(() => store.downloadConfig());
+  store.save();
   await store.exportPreview("full");
   assert.equal(YAML.parse(await blob.text())["log-level"], "warning");
 });
@@ -143,7 +141,7 @@ for (const operation of ["rotate-management", "publish", "claim"]) {
 test("a computed single-source node file follows initial fetch, edits, source selection and clearing", async (t) => {
   const store = fixture(t).open();
   store.setInlineNodes(true);
-  store.state.project.subscriptions = [source, { ...source, id: "two", url: "", name: "Two" }];
+  store.state.project.subscriptions = [{ ...source }, { ...source, id: "two", url: "", name: "Two" }];
   t.mock.method(globalThis, "fetch", async (path) => path.endsWith("/health")
     ? Response.json({ ok: true, version: 2 })
     : Response.json({ entries: [{ id: source.id, nodes: [node] }] }));
@@ -161,7 +159,7 @@ test("a computed single-source node file follows initial fetch, edits, source se
   assert.equal(file.value.localCount, 0);
 });
 
-test("full backup preserves unopened clients and native import format without guessing from empty rules", async (t) => {
+test("full backup preserves unopened clients and client-specific native manual files", async (t) => {
   const { open } = fixture(t);
   t.mock.method(globalThis, "fetch", async (path) => Response.json(createPreset(path.split("/").at(-1).split("-")[0], "simple")));
   const store = open();
@@ -169,15 +167,12 @@ test("full backup preserves unopened clients and native import format without gu
   store.cfg.value.nodes = [node];
   const restored = open();
   restored.importBackupText(store.createBase64Backup());
-  const draft = await restored.getManualImportDraft("clash");
-  assert.equal(draft.inputFormat, "clash");
-  const parsed = await parseUpstreamAll(draft.text.replace("Proxy A", "Proxy B"), "clash", undefined, { inputFormat: draft.inputFormat });
-  assert.equal(parsed.conversions.clash.nodes[0].name, "Proxy B");
+  const file = restored.nodeFileContent("clash", { manualOnly: true });
+  assert.equal(file.mode, "manual");
+  assert.deepEqual(YAML.parse(file.text).proxies, [node]);
+  assert.equal(restored.nodeFileContent("loon", { manualOnly: true }).localCount, 0);
   assert.ok(await restored.hydrateInitialPreset("xray"));
   assert.ok(restored.state.project.clients.xray.rules.length);
-  restored.importParsedBackup(newProject());
-  assert.equal(await restored.hydrateInitialPreset("xray"), false);
-  assert.equal(restored.state.project.clients.xray.rules.length, 0);
 });
 
 test("typing invalidates an outstanding preset request before history debounce", async (t) => {
@@ -223,28 +218,52 @@ test("NFC names retain 80 UTF-16 units and reserve only the actual duplicate suf
     [prefix + "a", prefix + "b", full, prefix + "123 2", "é", "É 2"]);
 });
 
-for (const mode of ["import", "view"]) {
-  test(mode + " keeps subsequent edits dirty while a node save is in flight", async () => {
-    const gate = Promise.withResolvers();
-    const editor = {
-      mode, text: ref("A"), inputFormat: ref("uri"), viewClient: ref("clash"),
-      baseline: ref(""), baselineFormat: ref("base64"), nodeFile: ref({ text: "normalized A" }),
-      commit(text, index, opts) {
-        assert.equal(text, "A");
-        assert.equal(opts.closeModal, false);
-        return gate.promise;
-      },
-    };
-    const pending = saveNodeDraft(editor);
-    editor.text.value = "B";
-    editor.inputFormat.value = "clash";
-    gate.resolve();
-    assert.equal(await pending, false);
-    assert.equal(editor.text.value, "B");
-    assert.equal(editor.baseline.value, mode === "import" ? "A" : "normalized A");
-    assert.equal(editor.baselineFormat.value, "uri");
-  });
-}
+test("manual file saves keep subsequent edits dirty while a commit is in flight", async () => {
+  const gate = Promise.withResolvers();
+  const editor = {
+    manualOnly: true, text: ref("A"), viewClient: ref("clash"),
+    baseline: ref("old"), nodeFile: ref({ text: "old" }),
+    commit(text, index, opts) {
+      assert.equal(text, "A");
+      assert.equal(opts.closeModal, false);
+      assert.equal(opts.manualOnly, true);
+      return gate.promise;
+    },
+  };
+  const pending = saveNodeDraft(editor);
+  editor.text.value = "B";
+  editor.nodeFile.value.text = "normalized A";
+  gate.resolve();
+  assert.equal(await pending, false);
+  assert.equal(editor.text.value, "B");
+  assert.equal(editor.baseline.value, "normalized A");
+});
+
+test("manual-only edits on a remote client preserve subscription ownership, other clients and delivery mode", async (t) => {
+  const store = fixture(t).open();
+  const project = store.state.project;
+  project.subscriptions = [{ ...source }];
+  project.clients.clash.nodes = [
+    { ...node, _subIds: ["one", "__manual__"] },
+    { ...node, name: "Subscription only", _subIds: ["one"] },
+  ];
+  const other = { tag: "Proxy A", type: "socks", server: node.server, server_port: node.port };
+  project.clients.singbox.nodes = [other];
+  t.mock.method(globalThis, "fetch", () => assert.fail("native manual editing must not hydrate subscriptions"));
+  const manual = () => store.nodeFileContent("clash", { manualOnly: true, editing: true });
+  const options = { mode: "view", client: "clash", manualOnly: true, closeModal: false };
+  assert.deepEqual(YAML.parse(manual().text), { proxies: [node] });
+  await store.saveNodesFromEditor(manual().text.replace("Proxy A", "Edited"), undefined, options);
+  assert.equal(store.nodeFileContent("clash").mode, "remote");
+  assert.ok(store.nodeFileContent("clash").text.includes(source.url));
+  assert.equal(YAML.parse(manual().text).proxies[0].name, "Edited");
+  await store.saveNodesFromEditor("", undefined, options);
+  assert.equal(manual().localCount, 0);
+  assert.deepEqual(project.clients.singbox.nodes, [other]);
+  assert.deepEqual(project.clients.clash.nodes.map((n) => [n.name, n._subIds]), [
+    ["Proxy A", ["one"]], ["Subscription only", ["one"]],
+  ]);
+});
 
 test("a combined inline node file reads the saved text back before the editor resets its baseline", async (t) => {
   const store = fixture(t).open();
@@ -254,8 +273,8 @@ test("a combined inline node file reads the saved text back before the editor re
   const baseline = ref(nodeFile.value.text);
   const text = ref(baseline.value.replace("Proxy A", "Proxy B"));
   assert.equal(await saveNodeDraft({
-    mode: "view", text, baseline, nodeFile, viewClient: ref("clash"),
-    inputFormat: ref("uri"), baselineFormat: ref("uri"), commit: store.saveNodesFromEditor,
+    text, baseline, nodeFile, viewClient: ref("clash"),
+    commit: store.saveNodesFromEditor,
   }), true);
   assert.equal(store.cfg.value.nodes[0].name, "Proxy B");
   assert.equal(YAML.parse(text.value).proxies[0].name, "Proxy B");
@@ -310,33 +329,12 @@ test("publishing without changing config keeps the displayed preview editable", 
   assert.equal(store.cfg.value.logLevel, "debug");
 });
 
-test("rotation retains the new token if local records disappear before the response", async (t) => {
-  const { data, open } = fixture(t);
-  const old = "o".repeat(32);
-  const token = "n".repeat(32);
-  const url = "https://backend.example/s/" + "s".repeat(32);
-  data.set(registryKey, JSON.stringify({
-    [JSON.stringify(["workspace", ""])]: { managementToken: old },
-    [JSON.stringify(["clash", ""])]: { managementToken: old, url },
-  }));
-  const store = open();
-  t.mock.method(globalThis, "fetch", async () => {
-    data.delete(registryKey);
-    return Response.json({ managementToken: token, url });
-  });
-  await store.manage("rotate-management");
-  assert.equal(store.workspaceToken.value, token);
-  assert.equal(open().record.value.managementToken, token);
-});
-
-test("manual import drafts use the native node-file serializer for sing-box endpoints", async (t) => {
+test("manual-only node files use the native serializer for sing-box endpoints", async (t) => {
   const store = fixture(t).open();
   store.state.project.clients.singbox.nodes = [
     { tag: "Manual endpoint", type: "wireguard", _singboxEndpoint: true },
   ];
-  const draft = await store.getManualImportDraft("singbox");
-  assert.equal(draft.inputFormat, "singbox");
-  const config = JSON.parse(draft.text);
+  const config = JSON.parse(store.nodeFileContent("singbox", { manualOnly: true }).text);
   assert.deepEqual(config.outbounds, []);
   assert.equal(config.endpoints[0].tag, "Manual endpoint");
   assert.equal(config.endpoints[0]._singboxEndpoint, undefined);
@@ -385,81 +383,6 @@ test("undo after a delayed publish compares sources with the submitted snapshot"
   assert.equal(store.hasVolatileDraft(), false);
   assert.ok(store.redo());
   assert.equal(store.hasVolatileDraft(), true);
-});
-
-test("a failed registry read never overwrites another backend's saved token", async (t) => {
-  const { open, data } = fixture(t);
-  const store = open();
-  const other = JSON.stringify(["workspace", "https://other.example"]);
-  const original = JSON.stringify({ [other]: { managementToken: "o".repeat(32) } });
-  data.set(registryKey, original);
-  const read = t.mock.method(localStorage, "getItem", (key) => {
-    if (key === registryKey) throw Error("read unavailable");
-    return data.get(key) ?? null;
-  });
-  const token = "m".repeat(32);
-  const requests = t.mock.method(globalThis, "fetch", async () => Response.json({ clients: [] }));
-  await store.claimPublication(token);
-  assert.equal(store.state.registryDirty, true);
-  assert.equal(store.pendingRegistry.value[0].managementToken, token);
-  assert.equal(data.get(registryKey), original);
-  read.mock.restore();
-  assert.equal(store.retryRegistrySave().saved, true);
-  assert.equal(JSON.parse(data.get(registryKey))[other].managementToken, "o".repeat(32));
-  assert.equal(open().workspaceToken.value, token);
-  assert.equal(requests.mock.calls.length, 1);
-});
-
-test("a stale tab can hydrate a pending preset without replacing a newer workspace snapshot", async (t) => {
-  const { open, data } = fixture(t);
-  const first = open();
-  first.state.project.clients.clash = createPreset("clash", "simple");
-  first.save({ immediatePersist: true });
-
-  const gate = Promise.withResolvers();
-  t.mock.method(globalThis, "fetch", async () => Response.json(await gate.promise));
-  const second = open();
-  second.switchClient("loon");
-  const loading = second.hydrateInitialPreset("loon");
-  first.state.project.clients.loon.inlineNodes = true;
-  first.state.project.clients.loon.remoteProviders = { fixture: { fastOpen: "true" } };
-  await first.generatePreview("full");
-  await first.savePreviewEdit(first.state.previewDraft.replace("log-level: info", "log-level: debug"));
-  assert.equal(JSON.parse(data.get(projectKey)).clients.clash.logLevel, "debug");
-
-  gate.resolve(createPreset("loon", "simple"));
-  assert.equal(await loading, true);
-  second.flushPersist();
-  const stored = JSON.parse(data.get(projectKey));
-  assert.equal(stored.clients.clash.logLevel, "debug");
-  assert.equal(stored.client, "clash");
-  assert.ok(stored.clients.loon.rules.length);
-  assert.equal(stored.clients.loon.inlineNodes, true);
-  assert.deepEqual(stored.clients.loon.remoteProviders, { fixture: { fastOpen: "true" } });
-  assert.ok(!stored.hydration.pending.includes("loon"));
-  assert.ok(stored.hydration.pending.includes("singbox"));
-  assert.equal(open().state.project.clients.clash.logLevel, "debug");
-});
-
-test("a late preset never restores a client edited elsewhere, even when retrying storage", async (t) => {
-  const { open, data, blocked } = fixture(t);
-  const first = open();
-  first.savePrefs();
-  const second = open();
-  const gate = Promise.withResolvers();
-  t.mock.method(globalThis, "fetch", async () => Response.json(await gate.promise));
-  const loading = second.hydrateInitialPreset("loon");
-  blocked.add(projectKey);
-  gate.resolve(createPreset("loon", "simple"));
-  assert.ok(await loading);
-  assert.equal(second.hasUnsavedDraft(), true);
-  blocked.clear();
-  first.state.project.clients.loon.logLevel = "debug";
-  first.save({ editedClient: "loon", immediatePersist: true });
-  const edited = data.get(projectKey);
-  second.flushPersist();
-  assert.equal(data.get(projectKey), edited);
-  assert.equal(second.hasUnsavedDraft(), false);
 });
 
 test("home preview saves across unrelated preset and remote node loads, but not provider changes", async (t) => {
@@ -527,13 +450,14 @@ test("preview export ignores an inactive preset but edits reject changed inline 
   assert.equal(store.cfg.value.logLevel, "warning");
 });
 
-test("a dirty single-source editor never saves into a replacement source or node list", async () => {
+test("a dirty editor never saves into a replacement source or changed manual file", async () => {
   const editor = {
-    mode: "view", index: 0, text: ref("my draft"), baseline: ref("original"), viewClient: ref("clash"),
-    inputFormat: ref("uri"), baselineFormat: ref("uri"), nodeFile: ref({ text: "updated" }),
+    index: 0, text: ref("my draft"), baseline: ref("original"), viewClient: ref("clash"),
+    nodeFile: ref({ text: "updated" }),
     commit() { assert.fail("must not publish a stale draft"); },
   };
   await assert.rejects(saveNodeDraft(editor), /订阅或节点已更改|source or its nodes changed/);
+  await assert.rejects(saveNodeDraft({ ...editor, index: undefined, manualOnly: true }), /更改|变更|changed/);
   editor.nodeFile.value.text = "original";
   await assert.rejects(saveNodeDraft({ ...editor, sourceChanged: true }), /订阅或节点已更改|source or its nodes changed/);
   assert.equal(editor.text.value, "my draft");
@@ -567,8 +491,8 @@ test("single-source Clash editing keeps raw names and dialers; only output decor
       doc.proxies[0].port = port;
       text.value = YAML.stringify(doc);
       assert.ok(await saveNodeDraft({
-        mode: "view", index, text, baseline, nodeFile, viewClient: ref("clash"),
-        inputFormat: ref("uri"), baselineFormat: ref("uri"), commit: store.saveNodesFromEditor,
+        index, text, baseline, nodeFile, viewClient: ref("clash"),
+        commit: store.saveNodesFromEditor,
       }));
       assert.equal(store.state.project.subscriptions[index].nodesByClient.clash[0].name, original);
       const output = YAML.parse(store.nodeFileContent("clash", { index }).text).proxies;

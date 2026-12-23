@@ -924,19 +924,11 @@ export function createPublicationController({
       });
       markClientHydrated?.(client);
       state.project.clients[client] = { ...remote.config, nodes: mergedNodes };
-      delete state.manualNodesTextByClient[client];
-      delete state.manualFormatsByClient[client];
-      delete state.manualNodesErrorsByClient[client];
-      delete state.manualNodesWarningsByClient[client];
     } else if (!versions.value.has(clientVersionKey) && !current.config.nodes.some(isManualNode)) {
       const manualNodes = (remote.config.nodes || []).filter(isManualNode);
       if (manualNodes.length && targetCfg) {
         targetCfg.nodes = mergeSubscriptionNodes(state.project.subscriptions, client,
           [...manualNodes, ...targetCfg.nodes], { keepUncached: true, nodeOrder: targetCfg.nodeOrder });
-        delete state.manualNodesTextByClient[client];
-        delete state.manualFormatsByClient[client];
-        delete state.manualNodesErrorsByClient[client];
-        delete state.manualNodesWarningsByClient[client];
       }
     }
     if (canMerge) rememberSourceBaseline(captureSources(client));
@@ -1247,12 +1239,6 @@ export function createPublicationController({
     if (Array.isArray(clients)) rememberWorkspace(managementToken, backend, workspace?.importedTokens);
     rememberSourceBaseline(captureSources());
     state.editedSources.clear();
-    state.manualNodesText = "";
-    state.manualNodesTextByClient = {};
-    state.manualFormatsByClient = {};
-    state.manualNodesInputFormat = "uri";
-    state.manualNodesErrorsByClient = {};
-    state.manualNodesWarningsByClient = {};
     state.compileResult = null;
     state.previewDraft = state.previewVerified = "";
     state.previewEdited = false;
