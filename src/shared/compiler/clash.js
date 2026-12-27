@@ -541,11 +541,11 @@ function buildClashBase(c, remoteSubscriptions, mode = "template", locale = getL
       ...(d.cacheAlgorithm && d.cacheAlgorithm !== "lru"
         ? { "cache-algorithm": d.cacheAlgorithm }
         : {}),
-      "default-nameserver": lines(d.defaultNameservers),
-      nameserver: lines(d.nameservers),
-      "proxy-server-nameserver": lines(d.proxyNameservers),
-      ...(lines(d.directNameservers).length
-        ? { "direct-nameserver": lines(d.directNameservers) }
+      "default-nameserver": clashDnsPolicyServers(d.defaultNameservers),
+      nameserver: clashDnsPolicyServers(d.nameservers),
+      "proxy-server-nameserver": clashDnsPolicyServers(d.proxyNameservers),
+      ...(clashDnsPolicyServers(d.directNameservers).length
+        ? { "direct-nameserver": clashDnsPolicyServers(d.directNameservers) }
         : {}),
       ...(d.directNameserverFollowPolicy
         ? { "direct-nameserver-follow-policy": true }
@@ -636,8 +636,9 @@ function buildClashBase(c, remoteSubscriptions, mode = "template", locale = getL
       out.dns["fake-ip-ttl"] = optInt(d.fakeIpTtl);
     out.dns["fake-ip-filter"] = splitLines(d.fakeFilter);
   }
-  if (lines(d.fallback).length) {
-    out.dns.fallback = lines(d.fallback);
+  const fallback = clashDnsPolicyServers(d.fallback);
+  if (fallback.length) {
+    out.dns.fallback = fallback;
     const fbFilter = {};
     if (d.fallbackGeoip === false) fbFilter.geoip = false;
     else if (d.fallbackGeoipCode && d.fallbackGeoipCode !== "CN") {
@@ -819,7 +820,7 @@ function collectClashDisabledComments(
     ["fallback", "fallback"],
   ];
   for (const [key, yamlKey] of dnsTextFields) {
-    const vals = lines(raw.dns?.[key]);
+    const vals = clashDnsPolicyServers(raw.dns?.[key]);
     if (!vals.length) continue;
     let activeIdx = 0;
     const orphans = [];
