@@ -347,6 +347,14 @@ export function singboxInboundTypes(locale = getLocale(), client = "singbox") {
 
 export const CLASH_DEFAULT_PROVIDER_PROXY = "DIRECT";
 
+export const CLASH_DNS_RESOLVERS = {
+  nameservers: "nameserver",
+  proxyNameservers: "proxy-server-nameserver",
+  defaultNameservers: "default-nameserver",
+  directNameservers: "direct-nameserver",
+  fallback: "fallback",
+};
+
 export const CLASH_DNS_POLICY_FIELDS = [
   ["policies", "nameserver-policy"],
   ["proxyPolicies", "proxy-server-nameserver-policy"],
