@@ -222,8 +222,8 @@ export function createEntryMatcher(config, kind, prevList = []) {
   return { take, takeActiveAt, track, preserveDisabled };
 }
 
-export function syncTextLineEntries(config, kind, prevText, nextText) {
-  const prevItems = lines(prevText);
+export function syncTextLineEntries(config, kind, prevText, nextText, split = lines) {
+  const prevItems = split(prevText);
   if (!prevItems.length) return nextText;
   const disabledEntries = [];
   for (let i = 0; i < prevItems.length; i++) {
@@ -233,7 +233,7 @@ export function syncTextLineEntries(config, kind, prevText, nextText) {
   }
   if (!disabledEntries.length) return nextText;
 
-  const nextItems = lines(nextText);
+  const nextItems = split(nextText);
   const nextSet = new Set(nextItems);
   const remainingDisabled = [];
   for (const entry of disabledEntries) {

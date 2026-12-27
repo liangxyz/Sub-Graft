@@ -1,4 +1,5 @@
 import { CLASH_DNS_POLICY_FIELDS } from "./clients.js";
+import { clashDnsPolicyServers, isClashResolverField } from "./entries.js";
 import { clone } from "./defaults.js";
 
 const SENSITIVE_KEY_PATTERN =
@@ -55,6 +56,11 @@ const DNS_LIST_TEXT_KEYS = new Set([
   "directNameservers",
   "fallback",
 ]);
+
+function stripClashResolvers(value) {
+  if (!hasSensitiveText(value)) return value;
+  return clashDnsPolicyServers(value).filter((address) => !hasSensitiveText(address)).join("\n");
+}
 
 function stripSensitiveDnsText(value, allowCommaSplit = false) {
   if (typeof value !== "string" || !hasSensitiveText(value)) return value;
@@ -147,7 +153,9 @@ function stripClientSecrets(rawClient) {
   c.sectionOverrides = {};
   if (c.entryEnabled && typeof c.entryEnabled === "object" && !Array.isArray(c.entryEnabled)) {
     for (const key of Object.keys(c.entryEnabled)) {
-      if (key.startsWith("nodes:")) delete c.entryEnabled[key];
+      if (key.startsWith("nodes:") || (key.startsWith("dns.textServers:") && hasSensitiveText(key))) {
+        delete c.entryEnabled[key];
+      }
     }
   }
   for (const entries of Object.values(c.nativeExtensionEntries || {})) {
@@ -222,6 +230,12 @@ function stripClientSecrets(rawClient) {
   }
   if (c.panel && typeof c.panel === "object") {
     if ("secret" in c.panel) c.panel.secret = "";
+    if ("dashboardSecret" in c.panel) c.panel.dashboardSecret = "";
+    stripSensitiveObject(c.panel.dashboardNative);
+    if (c.panel.dashboardNative?.tls) delete c.panel.dashboardNative.tls.key;
+    if (typeof c.panel.dashboardDownloadUrl === "string" && hasSensitiveText(c.panel.dashboardDownloadUrl)) {
+      c.panel.dashboardDownloadUrl = "";
+    }
     if (typeof c.panel.url === "string" && hasSensitiveText(c.panel.url)) {
       c.panel.url = "";
     }
@@ -291,7 +305,9 @@ function stripClientSecrets(rawClient) {
   if (c.dns && typeof c.dns === "object") {
     for (const [key, val] of Object.entries(c.dns)) {
       if (typeof val === "string") {
-        c.dns[key] = stripSensitiveDnsText(val, DNS_LIST_TEXT_KEYS.has(key));
+        c.dns[key] = isClashResolverField(c.dns, key)
+          ? stripClashResolvers(val)
+          : stripSensitiveDnsText(val, DNS_LIST_TEXT_KEYS.has(key));
       }
     }
     if (Array.isArray(c.dns.servers)) {
@@ -312,7 +328,7 @@ function stripClientSecrets(rawClient) {
       for (const pol of c.dns[key]) {
         if (!pol || typeof pol !== "object") continue;
         if (typeof pol.servers === "string") {
-          pol.servers = stripSensitiveDnsText(pol.servers, true);
+          pol.servers = stripClashResolvers(pol.servers);
         }
         if (typeof pol.domains === "string") {
           pol.domains = stripSensitiveDnsText(pol.domains, true);
@@ -367,6 +383,10 @@ export function stripSecrets(project) {
     ...rest
   } = project;
   const p = clone(rest);
+  const order = p.uiOrder?.clash?.dnsResolvers;
+  if (Array.isArray(order)) {
+    p.uiOrder.clash.dnsResolvers = order.filter((item) => !hasSensitiveText(item?.value ?? item));
+  }
   p.subscriptions = (rawSubscriptions || []).map((s) => {
     if (!s || typeof s !== "object") return s;
     const {

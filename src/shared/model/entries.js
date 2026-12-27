@@ -1,5 +1,6 @@
-import { CLASH_DNS_POLICY_FIELDS, fileTag, SUBSCRIPTION_ALL_ID, SUBSCRIPTION_MANUAL_ID } from "./clients.js";
+import { CLASH_DNS_POLICY_FIELDS, CLASH_DNS_RESOLVERS, fileTag, SUBSCRIPTION_ALL_ID, SUBSCRIPTION_MANUAL_ID } from "./clients.js";
 import { clone, lines, splitLines } from "./defaults.js";
+import { isIpLiteral } from "../ip-policy.js";
 
 export const entryStateKey = (kind, item, index = 0) =>
   kind +
@@ -45,14 +46,29 @@ export function applyNodeOrder(nodes, order, getNode = (item) => item) {
   return result;
 }
 
+export function isClashResolverField(dns, key) {
+  // Shadowrocket also has a fallback field, alongside its servers list.
+  return Object.hasOwn(CLASH_DNS_RESOLVERS, key) && (key !== "fallback" || !("servers" in dns));
+}
+
 export function clashDnsPolicyServers(text) {
-  // Whitespace or a new URL after a comma starts another resolver, even after a query or fragment.
+  // A comma can belong to a DoH query. Keep legacy lists such as #h3,1.1.1.1 distinct.
   const rows = String(text ?? "").split(/\n|,\s+|,(?=[a-z][a-z0-9+.-]*:\/\/)/i);
   return rows.flatMap((line) => {
-    const params = line.search(/[?#]/);
-    if (params < 0) return lines(line);
-    const start = line.lastIndexOf(",", params) + 1;
-    return [...lines(line.slice(0, start)), line.slice(start).trim()];
+    const servers = [];
+    let inQuery = false;
+    let inFragment = false;
+    for (const part of line.split(",")) {
+      const value = part.trim();
+      if (inQuery || (inFragment && !isIpLiteral(value))) {
+        servers[servers.length - 1] += "," + part;
+      } else if (value) {
+        servers.push(value);
+        inFragment = value.includes("#");
+        inQuery = !inFragment && value.includes("?");
+      }
+    }
+    return servers;
   });
 }
 
@@ -203,7 +219,8 @@ export function activeClientConfig(config) {
     if (typeof c.dns?.[key] === "string") {
       const value = c.dns[key],
         separator = /,/.test(value) && !/\n/.test(value) ? ", " : "\n";
-      c.dns[key] = lines(value)
+      const addresses = isClashResolverField(c.dns, key) ? clashDnsPolicyServers(value) : lines(value);
+      c.dns[key] = addresses
         .filter(active("dns.textServers:" + path))
         .join(separator);
     }
