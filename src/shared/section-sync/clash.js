@@ -2,7 +2,8 @@ import YAML from "yaml";
 import { tx } from "../i18n.js";
 import { clashNodeNameMode } from "../model/clash-node-names.js";
 import {
-  CLASH_DEFAULT_PROVIDER_PROXY, CLASH_DNS_POLICY_FIELDS, CLASH_LISTENER_TYPES, SUBSCRIPTION_ALL_ID, SUBSCRIPTION_MANUAL_ID,
+  CLASH_DEFAULT_PROVIDER_PROXY, CLASH_DNS_POLICY_FIELDS, CLASH_DNS_RESOLVERS, CLASH_LISTENER_TYPES,
+  SUBSCRIPTION_ALL_ID, SUBSCRIPTION_MANUAL_ID,
   clashDnsPolicyServers, clashRuleSetTags, extractUrlExtension, fileTag, isEntryEnabled, mapClashRuleSetTags, ruleSourceState,
   uid, newClashListener, newRule, lines, splitLines, ruleTypesFor, withoutRemoteNodes,
 } from "../model.js";
@@ -372,17 +373,10 @@ export function syncClash(section, parsed, c, subscriptions = [], options = {}) 
       d.fakeIpTtl = intVal(dns["fake-ip-ttl"], "");
       d.fakeFilterMode = dns["fake-ip-filter-mode"] ? String(dns["fake-ip-filter-mode"]) : "blacklist";
       if ("fake-ip-filter" in dns) d.fakeFilter = listStr(dns["fake-ip-filter"]);
-      if ("nameserver" in dns) {
-        d.nameservers = syncTextLineEntries(c, "dns.textServers:dns.nameservers", d.nameservers, listStr(dns.nameserver));
+      for (const [field, yamlKey] of Object.entries(CLASH_DNS_RESOLVERS)) {
+        if (!(yamlKey in dns) && field !== "directNameservers" && field !== "fallback") continue;
+        d[field] = syncTextLineEntries(c, "dns.textServers:dns." + field, d[field], listStr(dns[yamlKey]), clashDnsPolicyServers);
       }
-      if ("default-nameserver" in dns) {
-        d.defaultNameservers = syncTextLineEntries(c, "dns.textServers:dns.defaultNameservers", d.defaultNameservers, listStr(dns["default-nameserver"]));
-      }
-      if ("proxy-server-nameserver" in dns) {
-        d.proxyNameservers = syncTextLineEntries(c, "dns.textServers:dns.proxyNameservers", d.proxyNameservers, listStr(dns["proxy-server-nameserver"]));
-      }
-      d.directNameservers = syncTextLineEntries(c, "dns.textServers:dns.directNameservers", d.directNameservers, listStr(dns["direct-nameserver"]));
-      d.fallback = syncTextLineEntries(c, "dns.textServers:dns.fallback", d.fallback, listStr(dns.fallback));
       const ff = dns["fallback-filter"];
       if (ff && typeof ff === "object") {
         d.fallbackGeoip = ff.geoip !== false;

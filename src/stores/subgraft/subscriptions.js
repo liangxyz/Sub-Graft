@@ -19,6 +19,15 @@ import { download } from "../../utils/backup.js";
 
 export const MAX_IMPORTED_NODES = 4000;
 
+export function checkManualLimit(count, tr) {
+  if (count > MAX_IMPORTED_NODES) {
+    throw Error(tr(
+      `手动节点不能超过 ${MAX_IMPORTED_NODES} 个。`,
+      `Manual nodes cannot exceed ${MAX_IMPORTED_NODES}.`,
+    ));
+  }
+}
+
 function stripNodeMeta(node) {
   const raw = toRaw(node);
   if (!raw || typeof raw !== "object") return raw;
@@ -151,7 +160,7 @@ export function filterManualNodes(nodes, subs = []) {
   });
 }
 
-function replaceManualNodes(subs, clientKey, currentNodes, nextManualNodes, nodeOrder) {
+export function replaceManualNodes(subs, clientKey, currentNodes, nextManualNodes, nodeOrder) {
   const rawSubs = toRaw(subs) || [];
   const cachedIds = new Set(
     rawSubs
@@ -886,15 +895,6 @@ export function createSubscriptionController({
     }
   }
 
-  function checkManualLimit(count) {
-    if (count > MAX_IMPORTED_NODES) {
-      throw Error(tr(
-        `手动节点不能超过 ${MAX_IMPORTED_NODES} 个。`,
-        `Manual nodes cannot exceed ${MAX_IMPORTED_NODES}.`,
-      ));
-    }
-  }
-
   async function importManualNodes(text, inputFormat = "uri") {
     if (typeof text !== "string" || !text.trim()) {
       throw Error(tr("请粘贴节点内容。", "Paste node contents first."));
@@ -932,7 +932,7 @@ export function createSubscriptionController({
         const manual = manualNodes(id);
         const additions = manualNodeAdditions(id, toRaw(config), manual, converted.nodes);
         if (additions.length) {
-          checkManualLimit(manual.length + additions.length);
+          checkManualLimit(manual.length + additions.length, tr);
           const nodes = replaceManualNodes(
             project.subscriptions, id, config.nodes, [...manual, ...additions], config.nodeOrder,
           );
@@ -1063,7 +1063,7 @@ export function createSubscriptionController({
 
     const currentTarget = state.project.clients[resolvedClient];
     if (!hasIndex) {
-      checkManualLimit(d.nodes.length);
+      checkManualLimit(d.nodes.length, tr);
       // A converted Clash DIRECT is displayed as this preset's direct tag.
       // Keep the symbolic binding when an edit did not change that detour.
       if (isSingboxClient(resolvedClient)) {
